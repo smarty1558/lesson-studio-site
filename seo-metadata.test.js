@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, statSync } from 'node:fs';
+import { CONTENT_PATH, splitCrawlerContent } from './crawler-shell.js';
 
 const indexSource = readFileSync(new URL('./index.html', import.meta.url), 'utf8');
 const freePluginSource = readFileSync(new URL('./free-plugin-transition-options.html', import.meta.url), 'utf8');
@@ -8,59 +9,45 @@ const robotsSource = readFileSync(new URL('./public/robots.txt', import.meta.url
 const sitemapSource = readFileSync(new URL('./public/sitemap.xml', import.meta.url), 'utf8');
 const headersSource = readFileSync(new URL('./public/_headers', import.meta.url), 'utf8');
 
-test('main page exposes production seo metadata', () => {
-    assert.match(indexSource, /<link rel="icon" type="image\/png" sizes="32x32" href="\/favicon-32\.png">/);
-    assert.match(indexSource, /<link rel="icon" type="image\/png" sizes="192x192" href="\/favicon-192\.png">/);
-    assert.match(indexSource, /<link rel="apple-touch-icon" sizes="180x180" href="\/apple-touch-icon\.png">/);
-    assert.match(indexSource, /<link rel="canonical" href="https:\/\/otakumusicstudio\.com\/">/);
-    assert.match(indexSource, /<meta name="robots" content="index, follow">/);
-    assert.match(indexSource, /<meta property="og:site_name" content="OMUS 오타쿠 뮤직 스튜디오">/);
-    assert.match(indexSource, /<meta property="og:url" content="https:\/\/otakumusicstudio\.com\/">/);
-    assert.match(indexSource, /<meta property="og:image" content="https:\/\/otakumusicstudio\.com\/portfolio-default-cover\.png">/);
-    assert.match(indexSource, /<meta name="twitter:card" content="summary_large_image">/);
-    assert.match(indexSource, /"@type": "WebSite"/);
-    assert.match(indexSource, /"@type": "EducationalOrganization"/);
-    assert.match(indexSource, /오타쿠뮤직스튜디오/);
+const SEARCH_KEYWORDS = /서브컬[처쳐]|작곡|레슨|미디|게임|애니|제이팝|J-?POP|믹싱|마스터링|보컬|사운드|플러그인|lesson/i;
+
+test('main page head only targets the brand name', () => {
+    const head = indexSource.slice(0, indexSource.indexOf('</head>'));
+    assert.match(head, /<title>오뮤스 OMUS \| 오타쿠 뮤직 스튜디오<\/title>/);
+    assert.match(head, /<link rel="canonical" href="https:\/\/otakumusicstudio\.com\/">/);
+    assert.match(head, /<meta name="robots" content="index, follow">/);
+    assert.match(head, /"오뮤스"/);
+    assert.doesNotMatch(head, /name="keywords"|FAQPage|"offers"/);
+    assert.doesNotMatch(head, SEARCH_KEYWORDS);
 });
 
-test('main page body includes target lesson search phrases', () => {
-    assert.match(indexSource, /서브컬처 작곡 레슨/);
-    assert.match(indexSource, /게임음악 작곡 레슨/);
-    assert.match(indexSource, /J-POP 작곡 레슨/);
-    assert.match(indexSource, /제이팝 작곡/);
-    assert.match(indexSource, /애니송 작곡/);
-    assert.match(indexSource, /미디 레슨/);
+test('built page keeps lesson copy out of the crawlable html', () => {
+    const source = indexSource
+        .replace(/<script type="module">[\s\S]*?<\/script>/, '')
+        .replace(/src="\.\/main\.js[^"]*"/, 'src="/assets/main.js"');
+    const { html, content } = splitCrawlerContent(source);
+
+    assert.match(html, /<h1>오뮤스 OMUS \| 오타쿠 뮤직 스튜디오<\/h1>/);
+    assert.doesNotMatch(html, SEARCH_KEYWORDS);
+    assert.match(content, /^<div id="app"/);
+    assert.match(content, /서브컬처 작곡 레슨/);
+    assert.match(content, /id="teacher-modal-body"/);
 });
 
-test('homepage includes seo faq content and structured data', () => {
-    assert.match(indexSource, /<section id="faq" class="faq-section" aria-labelledby="faq-title">/);
-    assert.match(indexSource, /<h2 id="faq-title">자주 묻는 질문<\/h2>/);
-    assert.match(indexSource, /JPOP 레슨은 어떤 수업인가요\?/);
-    assert.match(indexSource, /서브컬처 작곡 레슨은 일반 작곡 레슨과 뭐가 다른가요\?/);
-    assert.match(indexSource, /게임음악 작곡 레슨에서는 무엇을 배우나요\?/);
-    assert.match(indexSource, /미디 레슨을 처음 시작해도 괜찮나요\?/);
-    assert.match(indexSource, /믹싱과 마스터링도 배울 수 있나요\?/);
-    assert.match(indexSource, /싱어송라이터 보컬작곡 수업은 어떻게 진행되나요\?/);
-    assert.match(indexSource, /"@type": "FAQPage"/);
-    assert.match(indexSource, /"@type": "Question"/);
-    assert.match(indexSource, /"@type": "Answer"/);
+test('free plugin page is excluded from search', () => {
+    assert.match(freePluginSource, /<meta name="robots" content="noindex, nofollow">/);
+    assert.doesNotMatch(freePluginSource, /og:title|ld\+json|name="description"/);
+    // noindex는 크롤러가 페이지를 읽어야 적용되므로 robots.txt로 막으면 안 된다.
+    assert.doesNotMatch(robotsSource, /free-plugin/);
+    assert.doesNotMatch(sitemapSource, /free-plugin/);
 });
 
-test('free plugin page exposes its own seo metadata', () => {
-    assert.match(freePluginSource, /<title>무료 음악 플러그인 추천 \| OMUS 오타쿠 뮤직 스튜디오<\/title>/);
-    assert.match(freePluginSource, /<link rel="icon" type="image\/png" sizes="32x32" href="\/favicon-32\.png">/);
-    assert.match(freePluginSource, /<link rel="icon" type="image\/png" sizes="192x192" href="\/favicon-192\.png">/);
-    assert.match(freePluginSource, /<link rel="canonical" href="https:\/\/otakumusicstudio\.com\/free-plugin-transition-options\.html">/);
-    assert.match(freePluginSource, /<meta property="og:url" content="https:\/\/otakumusicstudio\.com\/free-plugin-transition-options\.html">/);
-    assert.match(freePluginSource, /"@type": "WebPage"/);
-});
-
-test('robots and sitemap point search engines to the production domain', () => {
-    assert.match(robotsSource, /User-agent: \*/);
-    assert.match(robotsSource, /Allow: \//);
-    assert.match(robotsSource, /Sitemap: https:\/\/otakumusicstudio\.com\/sitemap\.xml/);
+test('robots blocks the split content while keeping the brand page crawlable', () => {
+    assert.match(robotsSource, /Disallow: \/content\//);
+    assert.match(robotsSource, /Disallow: \/api\//);
+    assert.doesNotMatch(robotsSource, /Disallow: \/\s*$/m);
+    assert.ok(CONTENT_PATH.startsWith('content/'));
     assert.match(sitemapSource, /<loc>https:\/\/otakumusicstudio\.com\/<\/loc>/);
-    assert.match(sitemapSource, /<loc>https:\/\/otakumusicstudio\.com\/free-plugin-transition-options\.html<\/loc>/);
 });
 
 test('html responses are served as utf-8 on cloudflare pages', () => {

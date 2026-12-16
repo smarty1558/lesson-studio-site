@@ -3,3 +3,9 @@
 
 /*.html
   Content-Type: text/html; charset=utf-8
+
+/content/*
+  X-Robots-Tag: noindex, nofollow
+
+/free-plugin-transition-options*
+  X-Robots-Tag: noindex, nofollow

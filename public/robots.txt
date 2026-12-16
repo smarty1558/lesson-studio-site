@@ -1,4 +1,6 @@
 User-agent: *
+Disallow: /content/
+Disallow: /api/
 Allow: /
 
 Sitemap: https://otakumusicstudio.com/sitemap.xml

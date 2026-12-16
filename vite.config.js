@@ -1,6 +1,7 @@
 import { defineConfig } from 'vite';
 import { fileURLToPath } from 'node:url';
 import { resolve, dirname } from 'node:path';
+import { crawlerShellPlugin } from './crawler-shell.js';
 
 const rootDir = dirname(fileURLToPath(import.meta.url));
 
@@ -11,6 +12,7 @@ const cmsReadProxy = { target: cmsReadTarget, changeOrigin: true, secure: true }
 
 export default defineConfig({
     root: rootDir,
+    plugins: [crawlerShellPlugin()],
     server: {
         proxy: {
             '/api/portfolio': cmsReadProxy,
